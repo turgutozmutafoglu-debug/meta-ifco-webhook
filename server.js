@@ -67,11 +67,11 @@ const FIELD_KEYWORDS = {
   email: ["mail"],
   gsm: ["telefon", "phone", "teléfono", "telefono", "téléphone", "telephone", "telefone", "телефон", "هاتف", "numero_de_tel"],
   company: ["firma", "firm", "empresa", "entreprise", "azienda", "sirket", "şirket", "company", "компани", "شركة", "unternehmen"],
-  title: ["position", "posizione", "posicao", "poste", "cargo", "unvan", "должность", "منصب", "job_title", "jobtitle", "titel", "title", "وظيفي", "مسمى"],
+  title: ["position", "posizione", "posicao", "poste", "fonction", "qualifica", "cargo", "unvan", "должность", "منصب", "job_title", "jobtitle", "titel", "title", "وظيفي", "مسمى"],
   city: ["stadt", "ciudad", "ville", "cidade", "citta", "città", "sehir", "şehir", "город", "مدينة", "city"],
   country: ["land", "pais", "país", "pays", "paese", "ulke", "ülke", "страна", "بلد", "country"],
   product_group: ["produkt", "product", "groduct", "grupo", "groupe", "gruppo", "grup", "группа", "مجموعة", "منتج", "urun", "ürün"],
-  name: ["vollstandig", "vollständig", "full_name", "fullname", "nombre_completo", "nom_complet", "nome_completo", "tam_ad", "ad_soyad", "soyad", "полное_имя", "الاسم_الكامل", "الاسم"],
+  name: ["vollstandig", "vollständig", "full_name", "fullname", "nombre_completo", "nom_complet", "nome_completo", "nome_e_cognome", "tam_ad", "ad_soyad", "soyad", "полное_имя", "الاسم_الكامل", "الاسم"],
 };
 
 function classifyField(rawKey, value) {
@@ -131,6 +131,10 @@ const COUNTRY_ALIASES = {
   ES: "Spain", "España": "Spain", Espana: "Spain", Spain: "Spain",
   PT: "Portugal", Portugal: "Portugal",
   RU: "Russia", "Россия": "Russia", Russia: "Russia",
+  KG: "Kyrgyzstan", "Кыргызстан": "Kyrgyzstan", "Киргизия": "Kyrgyzstan", Kyrgyzstan: "Kyrgyzstan",
+  TJ: "Tajikistan", "Таджикистан": "Tajikistan", Tajikistan: "Tajikistan",
+  UZ: "Uzbekistan", "Узбекистан": "Uzbekistan", Uzbekistan: "Uzbekistan",
+  KZ: "Kazakhstan", "Казахстан": "Kazakhstan", Kazakhstan: "Kazakhstan",
   GB: "United Kingdom", UK: "United Kingdom", "United Kingdom": "United Kingdom",
   US: "United States", USA: "United States", "United States": "United States",
   EG: "Egypt", Egypt: "Egypt",
@@ -361,7 +365,18 @@ async function buildBadgePayload(rawFields) {
 
   // Unvan eşleştirme (zorunlu alan - bulunamazsa varsayılan ilk unvana düşmeyin,
   // loglayıp elle incelemeniz daha güvenli)
-  const titleMatch = findBestMultilangMatch(mapped.title, cache.titles);
+  let titleMatch = findBestMultilangMatch(mapped.title, cache.titles);
+  let titleFallback = false;
+  if (!titleMatch) {
+    // Eşleşme yoksa (veya unvan hiç gelmediyse) IFCO'daki "Diğer / Other" unvanına düş
+    const otherNames = ["diger", "other", "autre", "altro", "sonstige", "sonstiges", "otro", "другое", "أخرى"];
+    titleMatch =
+      cache.titles.find((t) =>
+        extractLabelVariants(t.baslik).some((v) => otherNames.includes(normalize(v)))
+      ) || null;
+    if (titleMatch) titleFallback = true;
+    else console.error("[lead] 'Diğer' unvanı IFCO listesinde bulunamadı, fallback uygulanamadı");
+  }
 
   // Ürün grubu eşleştirme (virgülle ayrılmış olabilir)
   let productGroupIds = [];
@@ -384,6 +399,10 @@ async function buildBadgePayload(rawFields) {
     city: cityName,
     product_group: productGroupIds.length ? productGroupIds : undefined,
   };
+
+  if (titleFallback) {
+    console.log("[lead] Unvan eşleşmedi, 'Diğer' kullanıldı. Ham unvan: " + JSON.stringify(mapped.title || null));
+  }
 
   return { payload, unmatched: { title: !titleMatch && !!mapped.title, country: !countryMatch } };
 }
