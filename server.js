@@ -298,10 +298,14 @@ function findBestMultilangMatch(input, list) {
   );
   if (match) return match;
   // 2) herhangi bir dil varyantında içerir eşleşmesi
+  // Çok kısa girdilerde (örn. tek harfli "ت") içerir eşleşmesi yanlış pozitif
+  // üretiyordu; en az 3 karakter şartı koyuyoruz.
   match = list.find((item) =>
-    extractLabelVariants(item.baslik).some(
-      (v) => normalize(v).includes(target) || target.includes(normalize(v))
-    )
+    extractLabelVariants(item.baslik).some((v) => {
+      const nv = normalize(v);
+      if (nv.length < 3 || target.length < 3) return false;
+      return nv.includes(target) || target.includes(nv);
+    })
   );
   return match || null;
 }
@@ -417,11 +421,25 @@ async function submitBadge(payload) {
     },
     body: JSON.stringify(payload),
   });
-  const json = await res.json();
-  if (!res.ok) {
-    console.error("[IFCO] Kayıt hatası: " + res.status + " " + JSON.stringify(json));
+  const text = await res.text();
+  let json;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    json = { raw: text.slice(0, 300) };
+  }
+  const msg = String(json.message || "");
+  // IFCO bazı hatalarda (örn. "Validation failed") HTTP 200 dönüyor; bu yüzden
+  // sadece res.ok'a değil, mesaj/errors alanına da bakıyoruz.
+  const failed =
+    !res.ok || json.success === false || !!json.errors || /fail|invalid|error/i.test(msg);
+  if (failed) {
+    console.error(
+      "[IFCO] Kayıt hatası: " + res.status + " " + JSON.stringify(json) +
+        " | gönderilen: " + JSON.stringify(payload)
+    );
   } else {
-    console.log("[IFCO] Kayıt sonucu:", json.message);
+    console.log("[IFCO] Kayıt sonucu: " + msg);
   }
   return json;
 }
